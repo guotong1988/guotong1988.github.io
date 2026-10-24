@@ -155,9 +155,7 @@ Also, the correction for policy by the reward model of RLHF is same to correct a
 
 We argue that the key point to improve the industry deep learning application performance is to correct the noisy data. We propose a simple method to achieve our idea and show the experimental results to verify our idea. 
 
-Any data-driven optimization of model performance essentially optimizes the training set for the test set. The method proposed in this paper aims to optimize the training set label accuracy to 100% with a fixed amount of data. However, when the training set already reaches 100% accuracy but the data volume is still insufficient, it becomes necessary to consider expanding the training set.
-
-For future optimization directions, we believe that expanding the 'coverage' of the dataset on the basis of achieving 100% accuracy on the training dataset can lead to better deep learning models.
+All data-driven approaches to improving model performance are, in essence, optimizing the training set against the test set. The method in this paper assumes a fixed volume of training data and instead optimizes the correctness of the training-set labels up to 100%. Once the training set has reached 100% correctness but test-set performance still fails to improve, the next step is to analyze the bad cases in the test set in order to expand or iteratively refine the input–output pairs of the training set.
 
 ### References
 ```
