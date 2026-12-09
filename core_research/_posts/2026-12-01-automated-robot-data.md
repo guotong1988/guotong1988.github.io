@@ -12,7 +12,7 @@ mermaid: true
 
 ### Abstract
 
-Embodied vision-language models (VLMs) require data that connect visual observations and language instructions to spatially grounded actions. The dominant cost is not only image collection, but also the annotation of objects, contact points, three-dimensional coordinates, and action sequences. We propose a fully automated data production pipeline that replaces per-sample human annotation with programmatic scene reconstruction, state-derived label generation, and execution-based verification. Given unlabeled real-world images, a code-generating large language model constructs or reuses a parametric three-dimensional simulation. Automatic visual correspondence and multi-view calibration align the simulated scene with the real observation, while a known object dimension establishes metric scale. The resulting scene state is then converted into gripper contact points, target coordinates, and structured action plans. Simulation execution rejects invalid trajectories, and an optional real-robot verification stage retains only candidates whose automatically evaluated physical executions succeed. The pipeline therefore follows the path **Real2D \\(\rightarrow\\) Sim3D \\(\rightarrow\\) action labels \\(\rightarrow\\) verified data**, rather than asking humans to label each image.
+Embodied vision-language models (VLMs) require data that connect visual observations and language instructions to spatially grounded actions. The dominant cost is not only image collection, but also the annotation of objects, contact points, three-dimensional coordinates, and action sequences. We propose a fully automated data production pipeline that replaces per-sample human annotation with programmatic scene reconstruction, state-derived label generation, and execution-based verification. Given unlabeled real-world images, a code-generating large language model constructs or reuses a parametric three-dimensional simulation. Automatic visual correspondence and multi-view calibration align the simulated scene with the real observation, while a known object dimension establishes metric scale. The resulting scene state is then converted into gripper contact points, target coordinates, and structured action plans. Simulation execution rejects invalid trajectories, and an optional real-robot verification stage retains only candidates whose automatically evaluated physical executions succeed. The pipeline therefore follows the path **Real2D \(\rightarrow\) Sim3D \(\rightarrow\) action labels \(\rightarrow\) verified data**, rather than asking humans to label each image.
 
 Our central observation is that reconstruction need not be photorealistic: it must preserve the geometry, poses, scale, and coordinate alignment required by the task. This task-centric relaxation enables object-by-object modeling, category-level code reuse, reusable scene assets, and inexpensive layout randomization. A proof-of-concept implementation based on MuJoCo reconstructs two tabletop settings, including a cluttered desktop and a multi-view scene containing an octopus-shaped massager and a green cube. The same repository also provides automatic demonstration collection and execution infrastructure for Lift, Stack, PickPlace, NutAssembly, Door, and Wipe. We define an evaluation protocol that separately measures reconstruction accuracy, the percentage of generated candidates accepted by real-robot verification, and the final real-robot success rate of the trained VLM. Quantitative real-robot results are reserved for ongoing experiments; all such entries in this manuscript are explicitly marked as **TBD** rather than estimated.
 
@@ -76,26 +76,26 @@ NeRF and 3D Gaussian Splatting reconstruct high-quality appearance from multiple
 
 #### 3.1 Training Sample and Output Space
 
-For task \\(\tau\\), a training sample is
+For task \(\tau\), a training sample is
 
-\\[
+\[
 d = (I, \ell, Y, m),
-\\]
+\]
 
-where \\(I\\) is an RGB observation, \\(\ell\\) is a language instruction, \\(Y\\) is a structured action plan, and \\(m\\) contains metadata such as task identity, camera parameters, coordinate convention, and verification provenance. No field in \\(Y\\) is manually annotated.
+where \(I\) is an RGB observation, \(\ell\) is a language instruction, \(Y\) is a structured action plan, and \(m\) contains metadata such as task identity, camera parameters, coordinate convention, and verification provenance. No field in \(Y\) is manually annotated.
 
 A plan consists of ordered primitives:
 
-\\[
-Y = \\{a_1, a_2, \ldots, a_K\\}.
-\\]
+\[
+Y = \{a_1, a_2, \ldots, a_K\}.
+\]
 
 Each primitive contains a type, a short description, and optional spatial arguments. In the current execution stack, spatial targets can be represented in either of two modes:
 
 - **Pixel mode:** targets are two-dimensional coordinates in the front-view image. At execution time, depth observations recover three-dimensional points before inverse kinematics.
 - **XYZ mode:** targets are three-dimensional coordinates in the robot base frame, expressed in integer centimeters, together with orientation fields where required.
 
-For grasping, two targets \\(p_1\\) and \\(p_2\\) represent the opposing finger contact points. Their midpoint defines the grasp center, and their connecting direction defines the closing axis. Other primitives use placement centers, alignment points, rotation pivots, or paths. The VLM predicts the plan; it does not directly consume simulator ground truth at evaluation time.
+For grasping, two targets \(p_1\) and \(p_2\) represent the opposing finger contact points. Their midpoint defines the grasp center, and their connecting direction defines the closing axis. Other primitives use placement centers, alignment points, rotation pivots, or paths. The VLM predicts the plan; it does not directly consume simulator ground truth at evaluation time.
 
 #### 3.2 The Meaning of Zero Human Annotation
 
@@ -105,13 +105,13 @@ The definition does not eliminate one-time engineering inputs. A task schema, co
 
 #### 3.3 Task-Centric Sufficient Reconstruction
 
-Let \\(S\\) be a reconstructed scene and let \\(Q_\tau(S)\\) denote the task-relevant information that can be derived from it. Reconstruction is sufficient when
+Let \(S\) be a reconstructed scene and let \(Q_\tau(S)\) denote the task-relevant information that can be derived from it. Reconstruction is sufficient when
 
-\\[
+\[
 Q_\tau(S) \approx Q_\tau(S^{*}),
-\\]
+\]
 
-where \\(S^{*}\\) is the physical scene and \\(Q_\tau\\) includes only quantities needed to execute task \\(\tau\\). For a cube-lifting task, these quantities include cube pose, dimensions, support surface, reachable contact faces, camera calibration, and robot-frame alignment. The exact wood grain, invisible rear surfaces, or unrelated background objects need not match.
+where \(S^{*}\) is the physical scene and \(Q_\tau\) includes only quantities needed to execute task \(\tau\). For a cube-lifting task, these quantities include cube pose, dimensions, support surface, reachable contact faces, camera calibration, and robot-frame alignment. The exact wood grain, invisible rear surfaces, or unrelated background objects need not match.
 
 This principle changes the optimization objective. Instead of maximizing visual similarity over every pixel, we prioritize projection consistency for task-relevant landmarks, physically valid contacts, correct metric dimensions, and successful execution. Appearance remains important for VLM training, but it is not a substitute for geometric correctness.
 
@@ -189,16 +189,16 @@ The cluttered-desktop prototype illustrates selective reconstruction of rigid ob
 
 Scene code provides geometry, but image alignment determines whether its coordinates are useful. In the fully automated pipeline, pretrained detection, segmentation, and vision-language models propose object identities, masks, semantic keypoints, and contour extrema. These predictions are converted into correspondences without manually clicked labels. Low-confidence or inconsistent observations can be rejected or carried as uncertainty into candidate generation.
 
-Let \\(\Theta_s\\) denote shared scene parameters, including object dimensions and poses and static environment structure. Let \\(\Theta_{c,v}\\) denote the extrinsic parameters of view \\(v\\), and let \\(f\\) be a shared vertical field of view for images captured by the same device. For an automatically observed image point \\(\hat{u}_{v,i}\\) corresponding to model point \\(X_i\\), calibration minimizes
+Let \(\Theta_s\) denote shared scene parameters, including object dimensions and poses and static environment structure. Let \(\Theta_{c,v}\) denote the extrinsic parameters of view \(v\), and let \(f\) be a shared vertical field of view for images captured by the same device. For an automatically observed image point \(\hat{u}_{v,i}\) corresponding to model point \(X_i\), calibration minimizes
 
-\\[
-\min_{\Theta_s,\\{\Theta_{c,v}\\},f}
+\[
+\min_{\Theta_s,\{\Theta_{c,v}\},f}
 \sum_{v}\sum_{i}
-\rho\left(\left\\|\pi(\Theta_{c,v},f,\Theta_s,X_i)-\hat{u}_{v,i}\right\\|_2^2\right)
+\rho\left(\left\|\pi(\Theta_{c,v},f,\Theta_s,X_i)-\hat{u}_{v,i}\right\|_2^2\right)
 +\lambda R(\Theta_s),
-\\]
+\]
 
-where \\(\pi\\) is the camera projection, \\(\rho\\) is a robust loss, and \\(R\\) contains physical priors such as support-plane constraints, positive dimensions, bounded orientations, and nonpenetration preferences. The current prototype uses numerical Jacobians and Levenberg–Marquardt least squares for this type of fitting.
+where \(\pi\) is the camera projection, \(\rho\) is a robust loss, and \(R\) contains physical priors such as support-plane constraints, positive dimensions, bounded orientations, and nonpenetration preferences. The current prototype uses numerical Jacobians and Levenberg–Marquardt least squares for this type of fitting.
 
 Joint multi-view calibration is important because a single view contains weakly identifiable directions. Camera distance, field of view, and lateral object spacing can vary together while producing similar image projections. Independent single-view fits can therefore encode camera error into object assets. Sharing object coordinates across views and using a common field of view for the same physical camera reduce this ambiguity. After the shared asset is calibrated, a new view can freeze the scene and optimize only camera parameters. If one object moves, only its planar position and yaw need be released.
 
@@ -206,13 +206,13 @@ Calibration quality should be evaluated with more than aggregate reprojection er
 
 #### 4.4 Metric-Scale Anchoring
 
-Projection geometry alone does not determine absolute scale. If a reference object has modeled length \\(L_{\text{model}}\\) and known physical length \\(L_{\text{real}}\\), the global scale is
+Projection geometry alone does not determine absolute scale. If a reference object has modeled length \(L_{\text{model}}\) and known physical length \(L_{\text{real}}\), the global scale is
 
-\\[
+\[
 \alpha = \frac{L_{\text{real}}}{L_{\text{model}}}.
-\\]
+\]
 
-All spatial lengths—including body positions, geometry sizes, mesh vertices, capsule endpoints, camera positions, and light positions—are multiplied by \\(\alpha\\). Directions, rotations, texture coordinates, and field of view remain unchanged. In the octopus prototype, the green cube provides a known physical edge length of 2.5 cm, which anchors the complete scene in meters.
+All spatial lengths—including body positions, geometry sizes, mesh vertices, capsule endpoints, camera positions, and light positions—are multiplied by \(\alpha\). Directions, rotations, texture coordinates, and field of view remain unchanged. In the octopus prototype, the green cube provides a known physical edge length of 2.5 cm, which anchors the complete scene in meters.
 
 A known dimension is a calibration input, not a per-sample action annotation. When no reliable dimension is available, the system can propose a size from an object catalog or generative prior, but the resulting scale uncertainty must be reported and should be included in real verification. Unknown scale should not be silently presented as metric truth.
 
@@ -236,19 +236,19 @@ Once a scene is valid, additional synthetic samples can be produced without furt
 
 #### 4.6 From Scene State to Spatial and Action Labels
 
-The simulator exposes exact object state, which is converted into labels by deterministic task code. For a graspable object with center \\(c\\), selected contact-axis unit vector \\(a\\), and surface offset \\(h\\), an initial opposing contact pair is
+The simulator exposes exact object state, which is converted into labels by deterministic task code. For a graspable object with center \(c\), selected contact-axis unit vector \(a\), and surface offset \(h\), an initial opposing contact pair is
 
-\\[
+\[
 p_1 = c + h a + \delta_z e_z, \qquad
 p_2 = c - h a + \delta_z e_z,
-\\]
+\]
 
-where \\(\delta_z\\) adjusts contact height and \\(e_z\\) is the vertical unit vector. The grasp center and closing direction are
+where \(\delta_z\) adjusts contact height and \(e_z\) is the vertical unit vector. The grasp center and closing direction are
 
-\\[
+\[
 g = \frac{p_1+p_2}{2}, \qquad
-d = \frac{p_2-p_1}{\\|p_2-p_1\\|_2}.
-\\]
+d = \frac{p_2-p_1}{\|p_2-p_1\|_2}.
+\]
 
 Candidate axes are ranked by visible contact faces, object orientation, gripper aperture, collision risk, wrist limits, and inverse-kinematics feasibility. The same geometry yields pixel labels through camera projection or robot-base XYZ labels through a fixed frame transformation. Because both representations originate from the same world-space contacts, they share a common and auditable source of truth.
 
@@ -373,35 +373,35 @@ Task success is binary and automatically computed. The exact thresholds are fixe
 
 #### 5.3 Metrics
 
-**Reprojection error.** For observed point \\(\hat{u}_i\\) and projected point \\(u_i\\), we report pixel RMS:
+**Reprojection error.** For observed point \(\hat{u}_i\) and projected point \(u_i\), we report pixel RMS:
 
-\\[
-E_{\mathrm{px}} = \sqrt{\frac{1}{N}\sum_{i=1}^{N}\\|u_i-\hat{u}_i\\|_2^2}.
-\\]
+\[
+E_{\mathrm{px}} = \sqrt{\frac{1}{N}\sum_{i=1}^{N}\|u_i-\hat{u}_i\|_2^2}.
+\]
 
 Normalized RMS, maximum residual, and per-object residual distributions are also reported to reveal errors hidden by averaging.
 
-**Metric geometry error.** For a measured physical distance \\(L^{*}\\) and reconstructed distance \\(L\\), we report absolute error in millimeters and relative error. For contact points, we report \\(p_1\\), \\(p_2\\), and grasp-center errors separately when independent measurements are available.
+**Metric geometry error.** For a measured physical distance \(L^{*}\) and reconstructed distance \(L\), we report absolute error in millimeters and relative error. For contact points, we report \(p_1\), \(p_2\), and grasp-center errors separately when independent measurements are available.
 
-**Simulation collection yield.** If \\(N_{\mathrm{sim}}^{\mathrm{pass}}\\) candidates pass simulation out of \\(N_{\mathrm{sim}}^{\mathrm{attempt}}\\) attempts, then
+**Simulation collection yield.** If \(N_{\mathrm{sim}}^{\mathrm{pass}}\) candidates pass simulation out of \(N_{\mathrm{sim}}^{\mathrm{attempt}}\) attempts, then
 
-\\[
-Y_{\mathrm{sim}} = 100\\% \times \frac{N_{\mathrm{sim}}^{\mathrm{pass}}}{N_{\mathrm{sim}}^{\mathrm{attempt}}}.
-\\]
+\[
+Y_{\mathrm{sim}} = 100\% \times \frac{N_{\mathrm{sim}}^{\mathrm{pass}}}{N_{\mathrm{sim}}^{\mathrm{attempt}}}.
+\]
 
-**Per-task real-validation pass rate.** For task \\(\tau\\),
+**Per-task real-validation pass rate.** For task \(\tau\),
 
-\\[
-V_\tau = 100\\% \times \frac{N_{\tau,\mathrm{real}}^{\mathrm{pass}}}{N_{\tau,\mathrm{real}}^{\mathrm{attempt}}}.
-\\]
+\[
+V_\tau = 100\% \times \frac{N_{\tau,\mathrm{real}}^{\mathrm{pass}}}{N_{\tau,\mathrm{real}}^{\mathrm{attempt}}}.
+\]
 
 This is the requested percentage of generated data accepted through real-robot verification. The denominator includes every real execution attempt, including failures; reporting only successful samples would artificially inflate the yield.
 
 **Final real-robot success rate.** For the trained VLM on held-out physical trials,
 
-\\[
-S_\tau = 100\\% \times \frac{N_{\tau,\mathrm{VLM}}^{\mathrm{success}}}{N_{\tau,\mathrm{VLM}}^{\mathrm{trial}}}.
-\\]
+\[
+S_\tau = 100\% \times \frac{N_{\tau,\mathrm{VLM}}^{\mathrm{success}}}{N_{\tau,\mathrm{VLM}}^{\mathrm{trial}}}.
+\]
 
 We report Wilson confidence intervals for binomial rates and both micro-average and macro-average performance across tasks. Plan-parse rate, plan-structure match, target localization error, controller failure rate, and safety-stop count are reported as separate diagnostics rather than being folded into task success.
 
