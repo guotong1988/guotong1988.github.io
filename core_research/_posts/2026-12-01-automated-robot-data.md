@@ -1,6 +1,6 @@
 ---
 layout: post
-title: "An Agentic Real2Sim Framework Towards Fully Automated Embodied VLM Data Production"
+title: "An Agentic Real2Sim Framework Towards Unlimited Embodied VLM Data Production"
 date: 2026-12-09
 category: core_research
 author: "Tong Guo"
@@ -8,7 +8,7 @@ description: "An agentic Real2Sim framework towards fully automated, zero-annota
 mermaid: true
 ---
 
-# An Agentic Real2Sim Framework Towards Fully Automated Embodied VLM Data Production
+# An Agentic Real2Sim Framework Towards Unlimited Embodied VLM Data Production
 
 ### Abstract
 
