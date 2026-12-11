@@ -187,15 +187,9 @@ The cluttered-desktop prototype illustrates selective reconstruction of rigid ob
 
 | Real photograph | Procedural MuJoCo reconstruction |
 |---|---|
-| ![Cluttered desktop photograph](../reference.jpg) | ![Cluttered desktop reconstruction](../snapshot.png) |
-
-*Fig. 3. Qualitative reconstruction of a cluttered desktop. The purpose is to expose object geometry and spatial state, not to reproduce every texture or peripheral detail.*
-
-| Real photograph | Procedural MuJoCo reconstruction |
-|---|---|
 | ![Octopus and cube photograph](../1.jpg) | ![Octopus and cube reconstruction](../octopus_snapshot.png) |
 
-*Fig. 4. Qualitative reconstruction of the octopus-shaped massager and green cube. The reconstructed state supplies explicit poses and dimensions for downstream label generation.*
+*Fig. 3. Qualitative reconstruction of the octopus-shaped massager and green cube. The reconstructed state supplies explicit poses and dimensions for downstream label generation.*
 
 #### 4.3 Automatic Correspondence and Multi-View Calibration
 
@@ -244,7 +238,7 @@ Once a scene is valid, additional synthetic samples can be produced without furt
 |---|---|---|
 | ![Calibrated view 1](../octopus_snapshot.png) | ![Calibrated view 2](../octo_cam2.png) | ![Calibrated view 3](../octo_cam3.png) |
 
-*Fig. 5. Multi-view scene variants generated from shared procedural assets. The third view also contains a moved cube, illustrating that camera relocalization and movable-object updates can reuse the same scene program.*
+*Fig. 4. Multi-view scene variants generated from shared procedural assets. The third view also contains a moved cube, illustrating that camera relocalization and movable-object updates can reuse the same scene program.*
 
 #### 4.6 From Scene State to Spatial Supervision Labels and Action Plans
 
