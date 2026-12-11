@@ -12,13 +12,12 @@ mermaid: true
 
 ### Abstract
 
-Embodied vision-language models (VLMs) require data that connect visual observations and language instructions to spatially grounded actions. The dominant cost is not only image collection, but also the annotation of objects, contact points, three-dimensional coordinates, and action sequences. We propose an automated agentic Real2Sim framework that replaces per-sample geometric annotation with programmatic scene reconstruction, state-derived spatial supervision generation, and execution-based verification. The central innovation is **agentic orchestration of the data-collection loop**: once task specifications and safety constraints are provided, the system autonomously coordinates perception, reconstruction, spatial supervision generation, candidate execution, and dataset assembly without manual geometric labels or trajectory demonstrations. Given unlabeled real-world images, a code-generating large language model constructs or reuses a parametric three-dimensional simulation. Automatic visual correspondence and multi-view calibration align the simulated scene with the real observation, while a known object dimension establishes metric scale. Within this simulation, the LLM-driven agent generates geometric task programs that read rigid-body object state and compute two-finger contact positions, grasp centers, closing directions, and motion targets. Candidate grasps and plans are then executed in the physics simulator, which automatically verifies task success and rejects invalid trajectories. Every simulation-successful candidate intended for publication must then pass real-robot verification, using automatic success detection or lightweight human binary judgment when automatic verification is unreliable. Only physically successful candidates are released as positive training data. The framework therefore follows the path **Real2D \\(\rightarrow\\) Sim3D \\(\rightarrow\\) spatial supervision labels \\(\rightarrow\\) verified data**, rather than asking humans to annotate the geometry of each image.
+Embodied vision-language models (VLMs) require data that connect visual observations and language instructions to spatially grounded actions. The dominant cost is not only image collection, but also the annotation of objects, contact points, three-dimensional coordinates, and action sequences. We propose an automated agentic Real2Sim framework that replaces per-sample geometric annotation with programmatic scene reconstruction, state-derived spatial supervision generation, and execution-based verification. The central innovation is **agentic orchestration of the data-collection loop**: once task specifications and safety constraints are provided, the system autonomously coordinates perception, reconstruction, spatial supervision generation, candidate execution, and dataset assembly without manual geometric labels or trajectory demonstrations. Given unlabeled real-world images, a code-generating large language model constructs or reuses a parametric three-dimensional simulation. Automatic visual correspondence and multi-view calibration align the simulated scene with the real observation, while a known object dimension establishes metric scale. Within this simulation, the LLM-driven agent generates geometric task programs that read rigid-body object state and compute two-finger contact positions, grasp centers, closing directions, and motion targets. Candidate grasps and plans are then executed in the physics simulator, which automatically verifies task success and rejects invalid trajectories. Every simulation-successful candidate intended for publication must then pass real-robot verification. A large multimodal language model (MLLM) serves as the success judge, replacing per-sample human accept/reject decisions: given the task instruction, predefined success criteria, and recorded execution evidence, it returns PASS, FAIL, or UNCERTAIN. Only candidates judged PASS are released as positive training data. The framework therefore follows the path **Real2D \\(\rightarrow\\) Sim3D \\(\rightarrow\\) spatial supervision labels \\(\rightarrow\\) verified data**, rather than asking humans to annotate the geometry of each image.
 
-Our central observation is that reconstruction need not be photorealistic: it must preserve the geometry, poses, scale, and coordinate alignment required by the task. This task-centric relaxation enables object-by-object modeling, category-level code reuse, reusable scene assets, and inexpensive layout randomization. A proof-of-concept implementation based on MuJoCo reconstructs two tabletop settings, including a cluttered desktop and a multi-view scene containing an octopus-shaped massager and a green cube. The same repository also provides automatic demonstration collection and execution infrastructure for Lift, Stack, PickPlace, NutAssembly, Door, and Wipe. We define an evaluation protocol that separately measures reconstruction accuracy, the percentage of generated candidates accepted by real-robot verification, and the final real-robot success rate of the trained VLM. Quantitative real-robot results are reserved for ongoing experiments; all such entries in this manuscript are explicitly marked as **TBD** rather than estimated.
+Our central observation is that reconstruction need not be photorealistic: it must preserve the geometry, poses, scale, and coordinate alignment required by the task. This task-centric relaxation enables object-by-object modeling, category-level code reuse, reusable scene assets, and inexpensive layout randomization. A proof-of-concept implementation based on MuJoCo reconstructs two tabletop settings, including a cluttered desktop and a multi-view scene containing an octopus-shaped massager and a green cube. The same repository also provides automatic demonstration collection and execution infrastructure for Lift, Stack, PickPlace, NutAssembly, Door, and Wipe. We define an evaluation protocol that separately measures reconstruction accuracy, the percentage of generated candidates receiving MLLM PASS verdicts after real-robot execution, MLLM verifier reliability, and the final real-robot success rate of the trained VLM. Quantitative real-robot results are reserved for ongoing experiments; all such entries in this manuscript are explicitly marked as **TBD** rather than estimated.
 
-**Keywords:** embodied vision-language models, agentic data generation, automatic data collection, zero human annotation, real-to-simulation, MuJoCo, robot learning, spatial supervision, geometric grasp synthesis, real-robot verification
+**Keywords:** embodied vision-language models, agentic data generation, automatic data collection, zero human annotation, real-to-simulation, MuJoCo, robot learning, spatial supervision, geometric grasp synthesis, MLLM-based real-robot verification
 
-> **Manuscript status.** This is a system-paper draft. The current prototype establishes the reconstruction, scene-generation, rendering, and automatic simulation-data components. General-purpose automatic landmark extraction, robust automatic real-robot success detection, and final VLM training remain under evaluation. “Zero human annotation” means no manual spatial supervision labels or action sequences; it does not exclude human binary success judgments during mandatory real-robot verification, task engineering, calibration setup, or human safety supervision.
 
 ### 1. Introduction
 
@@ -32,7 +31,7 @@ The approach is motivated by three practical observations. First, LLM-generated 
 
 We use **embodied VLM** to denote a vision-language model that receives images and instructions and emits a structured action plan. A separate controller performs coordinate conversion, inverse kinematics, and low-level execution. This setting is narrower than an end-to-end vision-language-action policy, but it isolates an important data problem: teaching the model to produce semantically correct and spatially grounded plans.
 
-Rather than proposing another embodied VLM or another simulator, this work introduces an automated data-production layer for embodied VLMs, connecting unlabeled real observations, executable simulation, automatic spatial supervision generation, and execution-based verification in a single pipeline. Its key innovation is to make this layer **agentic**: the system autonomously chooses scene-construction or asset-reuse operations, generates and tests candidates, responds to verification outcomes, and assembles accepted samples. Simulation generation and filtering require no manually demonstrated trajectories or per-sample geometric labels. Every candidate released as a positive sample must then pass real-robot verification, with success judged automatically or by a lightweight human binary accept/reject decision when automatic detection is unreliable.
+Rather than proposing another embodied VLM or another simulator, this work introduces an automated data-production layer for embodied VLMs, connecting unlabeled real observations, executable simulation, automatic spatial supervision generation, and execution-based verification in a single pipeline. Its key innovation is to make this layer **agentic**: the system autonomously chooses scene-construction or asset-reuse operations, generates and tests candidates, responds to verification outcomes, and assembles accepted samples. Simulation generation and filtering require no manually demonstrated trajectories or per-sample geometric labels. Every candidate released as a positive sample must then pass real-robot verification, with a large MLLM judging execution evidence against predefined task-success criteria instead of relying on per-sample human accept/reject decisions.
 
 A second core idea is to use simulation as an **executable geometric reasoning space**, not merely a renderer. The LLM-driven agent generates programs that query rigid-body poses, dimensions, contact faces, and gripper constraints to synthesize opposing finger contacts and motion targets. These candidate grasps are executed and checked in physics simulation, so grasp supervision and its first verification signal are generated together without human demonstrations.
 
@@ -41,19 +40,19 @@ flowchart LR
     A["Real 2D images"] --> B["Agentic Real2Sim"]
     B --> C["Rigid-body grasp synthesis"]
     C --> D["Simulation verification"]
-    D --> E["Real-robot verification<br/>automatic or human"]
+    D --> E["Real-robot verification<br/>large MLLM judge"]
     E --> F["Verified embodied VLM data"]
 ```
 
-*Fig. 1. Conceptual overview of the framework. Real 2D images anchor agentic Real2Sim reconstruction; rigid-body geometry drives grasp synthesis and spatial supervision; simulation filters candidates before mandatory real-robot verification. Only physically successful candidates enter the verified training dataset.*
+*Fig. 1. Conceptual overview of the framework. Real 2D images anchor agentic Real2Sim reconstruction; rigid-body geometry drives grasp synthesis and spatial supervision; simulation filters candidates before mandatory real-robot verification by a large MLLM. Only candidates judged PASS enter the verified training dataset.*
 
 Our contributions are as follows:
 
-1. **Agentic, automated, zero-annotation collection.** We connect unlabeled observations to verified dataset assembly through an agentic loop that coordinates reconstruction, deterministic spatial supervision generation, candidate execution, and acceptance. The framework eliminates manual contact-point, coordinate, and action-sequence annotation as well as manual trajectory collection; real-robot acceptance can use automatic predicates or human binary verification.
+1. **Agentic, automated, zero-annotation collection.** We connect unlabeled observations to verified dataset assembly through an agentic loop that coordinates reconstruction, deterministic spatial supervision generation, candidate execution, and acceptance. The framework eliminates manual contact-point, coordinate, and action-sequence annotation as well as manual trajectory collection; a large MLLM performs real-robot acceptance without per-sample human success judgments.
 2. **Task-centric Real2Sim reconstruction.** We replace the requirement for complete photorealistic reconstruction with sufficient reconstruction for interaction, enabling selective modeling, object-level decomposition, and reusable procedural assets.
 3. **Reusable multi-view calibration.** We separate reusable scene assets from view-dependent camera parameters and movable-object states. Joint calibration shares scene structure and camera intrinsics across views; subsequent images require only camera relocalization and, when necessary, updates to moved objects.
-4. **LLM-driven geometric grasp synthesis and execution verification.** LLM-generated task programs read rigid-body geometry to compute two-finger contact positions, grasp centers, closing directions, and motion targets. Physics simulation executes candidate plans and advances only successful trajectories to mandatory real-robot verification, which uses automatic success detection or human binary judgment as the final quality filter.
-5. **A prototype and evaluation protocol.** The prototype covers procedural MuJoCo reconstruction and automatic structured-data generation across six manipulation tasks. We provide explicit placeholders for per-task real-validation yield, final real-robot VLM success, calibration accuracy, ablations, and production cost.
+4. **LLM-driven geometric grasp synthesis and MLLM-based execution verification.** LLM-generated task programs read rigid-body geometry to compute two-finger contact positions, grasp centers, closing directions, and motion targets. Physics simulation executes candidate plans and advances only successful trajectories to mandatory real-robot verification, where a large MLLM judges execution evidence as PASS, FAIL, or UNCERTAIN and only PASS candidates are published.
+5. **A prototype and evaluation protocol.** The prototype covers procedural MuJoCo reconstruction and automatic structured-data generation across six manipulation tasks. We provide explicit placeholders for per-task real-validation yield, MLLM verifier reliability, final real-robot VLM success, calibration accuracy, ablations, and production cost.
 
 ### 2. Related Work
 
@@ -111,9 +110,9 @@ For grasping, two targets \\(p_1\\) and \\(p_2\\) represent the opposing finger 
 
 #### 3.2 The Meaning of Zero Human Annotation
 
-We define zero human annotation at the level of spatial supervision and action content. The pipeline does not ask a person to draw bounding boxes, click landmarks, measure contact points, provide coordinates, write action sequences, or correct individual spatial supervision labels. These operations are replaced by pretrained perception, generated code, geometric computation, and execution-based verification. Within mandatory real-robot verification, a human binary judgment of whether an execution succeeded may be used when automatic detection is unreliable. This is a quality-control decision, not the creation of geometric labels or action plans. When used, this human effort and the verification mode must be logged and included in the cost analysis.
+We define zero human annotation at the level of spatial supervision and action content. The pipeline does not ask a person to draw bounding boxes, click landmarks, measure contact points, provide coordinates, write action sequences, or correct individual spatial supervision labels. These operations are replaced by pretrained perception, generated code, geometric computation, and execution-based verification. Mandatory real-robot verification also requires no per-sample human success judgment: a large MLLM evaluates recorded execution evidence against a fixed task-specific success rubric. Its verdict filters automatically generated samples rather than creating geometric labels or action plans.
 
-The definition does not eliminate one-time engineering inputs. A task schema, controller, safety envelope, and success predicate must still be specified. A known object size or calibrated reference may be supplied to recover metric scale. Real-robot trials require safety supervision even when success detection is automatic. Reporting these costs separately prevents “zero annotation” from being confused with “zero human effort.”
+The definition does not eliminate one-time engineering inputs. A task schema, controller, safety envelope, success rubric, and verifier prompt must still be specified. A known object size or calibrated reference may be supplied to recover metric scale. Real-robot trials require human safety oversight even though success classification is automated. Reporting these costs separately prevents “zero annotation” from being confused with “zero human effort.”
 
 #### 3.3 Task-Centric Sufficient Reconstruction
 
@@ -148,9 +147,9 @@ flowchart LR
     K --> M["Layout and appearance randomization"]
     M --> G
     K --> N["Real-robot execution<br/>realizability and safety checked"]
-    N --> O{"Real execution success?<br/>automatic or human verification"}
-    O -- "No" --> P["Reject positive sample<br/>log failure diagnostics"]
-    O -- "Yes" --> Q["Real-verified dataset"]
+    N --> O{"Large MLLM real-execution verdict<br/>PASS / FAIL / UNCERTAIN"}
+    O -- "FAIL / UNCERTAIN" --> P["Reject positive sample<br/>log rejection diagnostics"]
+    O -- "PASS" --> Q["Real-verified dataset"]
     Q --> R["Embodied VLM training"]
     R --> S["Held-out real-robot evaluation"]
 
@@ -167,11 +166,11 @@ flowchart LR
     class K,M,Q,R,S data
 ```
 
-*Fig. 2. Detailed implementation overview of the proposed agentic data factory. Scene generation and calibration produce explicit state; state produces spatial supervision labels; execution produces binary verification signals that drive rejection or publication through automatic or human verification. No stage requires manual geometric labels or action sequences.*
+*Fig. 2. Detailed implementation overview of the proposed agentic data factory. Scene generation and calibration produce explicit state; state produces spatial supervision labels; a large MLLM produces three-way real-execution verdicts that drive rejection or publication. No stage requires manual geometric labels, action sequences, or per-sample human success judgments.*
 
-Agentic orchestration is what turns these components into an automated collection system rather than an isolated scene-generation tool. The controller selects asset reuse or new scene construction, invokes calibration and candidate generation, executes the resulting plans, and uses verification feedback to reject, revise, or publish each candidate. Simulation generation and filtering require no manual geometric annotation or trajectory demonstrations. In the mandatory real-robot stage, automatic success predicates can be supplemented by human binary verification when necessary; this is lightweight quality control rather than manual trajectory collection. Human input also includes reusable task specifications, calibration inputs where required, and safety oversight.
+Agentic orchestration is what turns these components into an automated collection system rather than an isolated scene-generation tool. The controller selects asset reuse or new scene construction, invokes calibration and candidate generation, executes the resulting plans, and uses verification feedback to reject, revise, or publish each candidate. Simulation generation and filtering require no manual geometric annotation or trajectory demonstrations. In the mandatory real-robot stage, a large MLLM judges recorded execution evidence and returns PASS, FAIL, or UNCERTAIN; this replaces per-sample human success review and remains quality control rather than manual trajectory collection. Human input is limited to reusable task specifications, success rubrics, calibration inputs where required, verifier configuration, and safety oversight.
 
-The pipeline maintains a **simulation-verified candidate pool** containing plans that pass physics simulation. This pool is an intermediate representation, not the final positive training dataset. Candidates intended for publication must undergo real-robot execution, and only those accepted by automatic or human verification enter the **real-verified dataset**. Simulation-only data may be retained for ablations or diagnostics, but cannot bypass real verification in the proposed production path.
+The pipeline maintains a **simulation-verified candidate pool** containing plans that pass physics simulation. This pool is an intermediate representation, not the final positive training dataset. Candidates intended for publication must undergo real-robot execution, and only those judged PASS by the MLLM verifier enter the **real-verified dataset**. Simulation-only data may be retained for ablations or diagnostics, but cannot bypass real verification in the proposed production path.
 
 #### 4.2 Procedural Real2D-to-Sim3D Reconstruction
 
@@ -274,17 +273,25 @@ Task programs compose these spatial quantities into complete plans:
 - **Door:** compute a side-grasp pose, a handle pivot, and a hinge pivot; rotate around the appropriate pivot in sequence.
 - **Wipe:** derive a tool path over the stain and execute contact motion along the supporting surface.
 
-A generated plan is not automatically accepted as a training label. The controller executes it in the same physics simulator whose rigid-body geometry produced the grasp, and task-specific predicates test the final state. Geometric synthesis and automatic verification therefore occur in one executable representation. Only successful trajectories become positive examples. Following the current data format, each successful trajectory contributes its initial RGB frame and the complete remaining plan from that frame; intermediate-frame duplication is unnecessary. Failed trajectories are excluded from the positive dataset but retained as diagnostics.
+A generated plan is not automatically accepted as a training label. The controller executes it in the same physics simulator whose rigid-body geometry produced the grasp, and task-specific predicates test the final state. Geometric synthesis and automatic verification therefore occur in one executable representation. Only successful trajectories enter the simulation-verified candidate pool; publication as a positive example still requires the real-robot check in Section 4.7. Following the current data format, each successful trajectory contributes its initial RGB frame and the complete remaining plan from that frame; intermediate-frame duplication is unnecessary. Failed trajectories are excluded from the positive dataset but retained as diagnostics.
 
-#### 4.7 Real-Robot Verification as a Label Quality Filter
+#### 4.7 MLLM-Based Real-Robot Verification as a Label Quality Filter
 
 Simulation filters impossible plans, but it cannot eliminate all errors caused by incomplete geometry, uncertain scale, inaccurate contact models, or calibration drift. We therefore require real-robot verification for every candidate released as a positive training sample. Simulation success alone is insufficient for publication.
 
-For each candidate, the system captures an unlabeled real observation, transforms the generated plan into robot coordinates, checks workspace and safety constraints, and executes the plan. Automatic task-specific predicates can use robot state, force or tactile measurements, detected object poses, height changes, door angle, or before-and-after visual differences. When automatic success detection is unreliable or unavailable, a human can provide a binary accept/reject judgment from the execution or recorded evidence. This quality-control step does not create geometric labels or action plans; it only decides whether an automatically generated sample enters the verified dataset. Automatic and human verification modes are logged separately.
+For each candidate, the system captures an unlabeled real observation, transforms the generated plan into robot coordinates, checks workspace and safety constraints, and executes the plan. It records execution evidence \\(E_{\mathrm{real}}\\), including before-, during-, and after-execution images or video from one or more cameras and, when available, robot state, gripper aperture, and force or tactile summaries. A large MLLM verifier \\(V\\) receives this evidence together with the language instruction \\(\ell\\) and a fixed task-specific success rubric \\(C_\tau\\):
 
-Real verification is particularly useful when reconstruction admits several plausible solutions. The generator can sample or “shuffle” uncertain parameters—such as depth, object dimensions, contact height, grasp axis, or approach offset—while keeping each candidate compatible with the observed image and current physical setup. Candidates that execute successfully are retained; failures are not published as positive samples. Arbitrary synthetic layout randomization belongs to the simulation branch unless the physical scene can also be reset to the corresponding layout.
+\\[
+v = V(\ell, C_\tau, E_{\mathrm{real}}) \in \\{\mathrm{PASS}, \mathrm{FAIL}, \mathrm{UNCERTAIN}\\}.
+\\]
 
-This stage yields two metrics that must not be confused. **Real-validation pass rate** measures how many generated candidates survive physical verification. **Final real-robot success rate** measures how often the trained VLM succeeds on held-out physical tasks. A low candidate pass rate may still produce a useful high-quality dataset, while a high candidate pass rate does not by itself demonstrate that the trained model generalizes.
+The rubric preserves the task-success semantics used in simulation while replacing simulator state with real execution evidence. PASS requires the available evidence to support every required condition; FAIL denotes an observed violation; and UNCERTAIN denotes insufficient or ambiguous evidence, such as severe occlusion or missing frames. Only PASS candidates enter \\(\mathcal{D}_{\mathrm{real}}\\). FAIL and UNCERTAIN candidates are excluded from the positive dataset; UNCERTAIN may trigger another observation or execution attempt, but does not fall back to routine human review.
+
+Sensor-derived measurements can be supplied to the MLLM as structured evidence, while deterministic safety interlocks independently enforce workspace bounds, collision limits, and emergency stops. The MLLM cannot override a safety stop. Its model version, prompt, evidence references, and verdict are logged for reproducibility, and the verifier remains separate from the embodied VLM being trained. This stage decides whether an automatically generated sample enters the verified dataset; it does not create geometric labels or action plans.
+
+Real verification is particularly useful when reconstruction admits several plausible solutions. The generator can sample or “shuffle” uncertain parameters—such as depth, object dimensions, contact height, grasp axis, or approach offset—while keeping each candidate compatible with the observed image and current physical setup. Candidates judged PASS are retained; FAIL and UNCERTAIN candidates are not published as positive samples. Arbitrary synthetic layout randomization belongs to the simulation branch unless the physical scene can also be reset to the corresponding layout.
+
+This stage yields two metrics that must not be confused. **Real-validation pass rate** measures how many generated candidates receive PASS after physical execution. **Final real-robot success rate** measures how often the trained VLM receives PASS on held-out physical tasks. A low candidate pass rate may still produce a useful high-quality dataset, while a high candidate pass rate does not by itself demonstrate verifier correctness or trained-model generalization.
 
 #### 4.8 Complete Data Production Algorithm
 
@@ -293,6 +300,7 @@ Algorithm 1. Agentic Zero-Annotation Data Production with Execution Verification
 
 Require: Unlabeled real images U, task specifications T,
          reusable asset library A, scene-generating LLM M,
+         large MLLM real-execution verifier V,
          maximum candidates per scene C
 Ensure: Real-verified dataset D_real and verification logs;
         D_sim is an internal simulation-passed candidate pool
@@ -322,28 +330,29 @@ Ensure: Real-verified dataset D_real and verification logs;
 23.                 end if
 24.                 I_real ← CaptureUnlabeledRealObservation()
 25.                 r ← ExecuteOnRealRobot(I_real, Y_c, τ) // required
-26.                 if VerifyExecution(r, τ) == PASS then // automatic or human binary judgment
-27.                     d_real ← FormatSample(I_real, τ, Y_c,
-28.                                           provenance="real-verified")
-29.                     D_real ← D_real ∪ {d_real}
-30.                 end if
-31.                 LogExecution(r, calibration state, candidate parameters)
-32.             end if
-33.         end for
-34.     end for
-35. end for
-36. Validate schemas, sample IDs, image references, and success counts
-37. Publish D_real with simulation provenance from D_sim
-38. return D_real
+26.                 v ← MLLMVerify(V, r, τ) // PASS / FAIL / UNCERTAIN
+27.                 if v == PASS then // no human success judgment
+28.                     d_real ← FormatSample(I_real, τ, Y_c,
+29.                                           provenance="real-verified")
+30.                     D_real ← D_real ∪ {d_real}
+31.                 end if
+32.                 LogExecution(r, v, calibration state, candidate parameters)
+33.             end if
+34.         end for
+35.     end for
+36. end for
+37. Validate schemas, sample IDs, image references, and success counts
+38. Publish D_real with simulation provenance from D_sim
+39. return D_real
 ```
 
-The algorithm never requests a human spatial supervision label or action sequence for an individual sample. Human-defined task specifications and safety constraints are fixed inputs, while spatial supervision labels and plans are generated automatically. Publication requires real execution; acceptance uses either an automatic predicate or a logged human binary judgment.
+The algorithm never requests a human spatial supervision label, action sequence, or success judgment for an individual sample. Human-defined task specifications, success rubrics, verifier configuration, and safety constraints are fixed inputs, while spatial supervision labels and plans are generated automatically. Publication requires real execution and an MLLM verdict of PASS; FAIL and UNCERTAIN candidates are not published, although UNCERTAIN can trigger a retry with additional evidence.
 
 #### 4.9 Prototype Implementation and Current Boundary
 
 The `real2d_to_sim3d` prototype implements procedural MJCF generation, reusable camera and object configurations, global metric scaling, MuJoCo loading, physics sanity checks, and off-screen rendering. It contains qualitative examples for both a cluttered desk and the multi-view octopus scene. Camera fitting in this prototype has used image landmarks; general-purpose replacement of all such landmarks by automatic perception is part of the full pipeline rather than a completed result.
 
-The surrounding `Robotic-Arm-World` repository provides automatic data collection and evaluation infrastructure based on robosuite and a Panda arm. The collectors derive plans and spatial supervision labels from simulator state, discard unsuccessful trajectories, and publish `image`, `instruction`, and `answer` fields. Evaluation uses robot-base XYZ coordinates, deterministic plan execution, and vLLM-served VLM inference \cite{ref16}. This infrastructure demonstrates the spatial supervision generation and execution components, but it should not be interpreted as evidence that arbitrary real photographs are already converted into real-verified datasets end to end.
+The surrounding `Robotic-Arm-World` repository provides automatic data collection and evaluation infrastructure based on robosuite and a Panda arm. The collectors derive plans and spatial supervision labels from simulator state, discard unsuccessful trajectories, and publish `image`, `instruction`, and `answer` fields. Evaluation uses robot-base XYZ coordinates, deterministic plan execution, and vLLM-served VLM inference \cite{ref16}. This infrastructure demonstrates the spatial supervision generation and execution components, but it should not be interpreted as evidence that arbitrary real photographs are already converted into real-verified datasets end to end. Likewise, MLLM-based real-robot success verification is a specified component of the full framework whose accuracy on physical executions remains to be measured.
 
 ### 5. Experimental Protocol and Results
 
@@ -351,13 +360,14 @@ All quantitative cells marked **TBD** are placeholders for future measurements. 
 
 #### 5.1 Research Questions
 
-We organize evaluation around five questions:
+We organize evaluation around six questions:
 
 - **RQ1 — Reconstruction:** Does task-centric reconstruction recover sufficiently accurate poses, dimensions, and camera alignment?
-- **RQ2 — Data validity:** What percentage of automatically generated candidates passes simulation and real-robot verification for each task?
+- **RQ2 — Data validity:** What percentage of automatically generated candidates passes simulation and receives MLLM PASS verdicts after real-robot execution for each task?
 - **RQ3 — Downstream performance:** What final real-robot success rate does an embodied VLM achieve after training on the generated data?
-- **RQ4 — Reuse and scale:** How much computation, time, and LLM token usage are saved by reusable scene programs and frozen assets?
-- **RQ5 — Verification value:** Do simulation filtering and real-robot filtering improve downstream performance compared with unfiltered automatic labels?
+- **RQ4 — Reuse and scale:** How much computation, time, and LLM token usage are saved by reusable scene programs and frozen assets, and what additional MLLM verification cost is incurred?
+- **RQ5 — Verification value:** Do simulation filtering and MLLM-based real-robot filtering improve downstream performance compared with unfiltered automatic labels?
+- **RQ6 — Verifier reliability:** How often does the MLLM falsely accept failed executions, reject successful executions, or return UNCERTAIN?
 
 #### 5.2 Tasks and Experimental Setup
 
@@ -368,6 +378,8 @@ The evaluation covers Lift, Stack, PickPlace, NutAssembly, Door, and Wipe. PickP
 | Simulation robot | Panda in robosuite |
 | Real robot and gripper | **TBD** |
 | VLM backbone and parameter count | **TBD** |
+| Real-robot success verifier | Large MLLM; backbone and decoding settings **TBD** |
+| Verifier prompt and input evidence | Fixed task rubric; images/video and optional robot-state summary **TBD** |
 | Training framework and serving stack | **TBD**; vLLM-compatible evaluation |
 | Real camera model and intrinsics | **TBD** |
 | Hand–eye / robot-base calibration | **TBD** |
@@ -383,7 +395,7 @@ The evaluation covers Lift, Stack, PickPlace, NutAssembly, Door, and Wipe. PickP
 
 *Table 1. Experimental configuration. Real and synthetic data splits must be disjoint at the physical-scene level, not merely at the image level.*
 
-Task success is binary. It is automatically computed when reliable predicates are available; otherwise, a predefined human binary rubric is used and logged. The exact thresholds are fixed before evaluation: Lift requires the target object to exceed a specified height; Stack requires stable placement on the target; PickPlace requires the correct object in the correct receptacle; NutAssembly requires engagement with the matching peg; Door requires a specified angular displacement; and Wipe requires a specified stain-removal ratio. Thresholds and observation sources are reported for reproducibility.
+Task success has a binary task-level definition, while the MLLM verifier returns PASS, FAIL, or UNCERTAIN to represent evidence uncertainty. The verifier applies a fixed task-specific rubric to a fixed observation protocol rather than deciding success ad hoc. The exact thresholds are fixed before evaluation: Lift requires the target object to exceed a specified height; Stack requires stable placement on the target; PickPlace requires the correct object in the correct receptacle; NutAssembly requires engagement with the matching peg; Door requires a specified angular displacement; and Wipe requires a specified stain-removal ratio. Thresholds, prompts, and observation sources are reported for reproducibility. Only PASS counts as success; UNCERTAIN remains visible in the logs and evaluation statistics.
 
 #### 5.3 Metrics
 
@@ -409,7 +421,9 @@ Y_{\mathrm{sim}} = 100\\% \times \frac{N_{\mathrm{sim}}^{\mathrm{pass}}}{N_{\mat
 V_\tau = 100\\% \times \frac{N_{\tau,\mathrm{real}}^{\mathrm{pass}}}{N_{\tau,\mathrm{real}}^{\mathrm{attempt}}}.
 \\]
 
-This is the requested percentage of generated data accepted through real-robot verification. The denominator includes every real execution attempt, including failures; reporting only successful samples would artificially inflate the yield.
+This is the requested percentage of generated data accepted through MLLM-based real-robot verification. The denominator includes every real execution attempt, including FAIL and UNCERTAIN outcomes; reporting only successful samples would artificially inflate the yield.
+
+**MLLM verifier reliability.** On a small independently audited reference set, used only to evaluate the verifier rather than to accept individual production samples, we report false-acceptance rate, false-rejection rate, UNCERTAIN rate, and automatic coverage \\((N_{\mathrm{PASS}}+N_{\mathrm{FAIL}})/N_{\mathrm{attempt}}\\). False acceptance is especially important because it can contaminate the published positive dataset. We report per-task confusion matrices and compare verifier backbones, prompts, and evidence configurations under the same audit protocol.
 
 **Final real-robot success rate.** For the trained VLM on held-out physical trials,
 
@@ -421,28 +435,28 @@ We report Wilson confidence intervals for binomial rates and both micro-average 
 
 #### 5.4 Per-Task Real-Robot Validation of Generated Data
 
-Each row below starts from automatically generated candidate spatial supervision labels, not from human demonstrations. “Real attempts” counts all candidates executed on the physical robot, and “Real passed” counts those accepted by an automatic task predicate or human binary verification. Only passed candidates enter the real-verified positive dataset, and the verification mode is recorded for each attempt.
+Each row below starts from automatically generated candidate spatial supervision labels, not from human demonstrations. “Real attempts” counts all candidates executed on the physical robot, “Real passed” counts MLLM PASS verdicts, and “Uncertain” counts executions with insufficient evidence. Only PASS candidates enter the real-verified positive dataset; FAIL and UNCERTAIN candidates remain excluded.
 
-| Task | Candidate plans generated | Real attempts | Real passed | Real-validation pass rate |
-|---|---:|---:|---:|---:|
-| Lift | TBD | TBD | TBD | **TBD%** |
-| Stack | TBD | TBD | TBD | **TBD%** |
-| PickPlaceSingle | TBD | TBD | TBD | **TBD%** |
-| PickPlace multi-object | TBD | TBD | TBD | **TBD%** |
-| NutAssemblySingle | TBD | TBD | TBD | **TBD%** |
-| NutAssembly multi-nut | TBD | TBD | TBD | **TBD%** |
-| Door | TBD | TBD | TBD | **TBD%** |
-| Wipe | TBD | TBD | TBD | **TBD%** |
-| **Overall (micro)** | **TBD** | **TBD** | **TBD** | **TBD%** |
-| **Overall (macro by task)** | — | — | — | **TBD%** |
+| Task | Candidate plans generated | Real attempts | Real passed | Uncertain | Real-validation pass rate |
+|---|---:|---:|---:|---:|---:|
+| Lift | TBD | TBD | TBD | TBD | **TBD%** |
+| Stack | TBD | TBD | TBD | TBD | **TBD%** |
+| PickPlaceSingle | TBD | TBD | TBD | TBD | **TBD%** |
+| PickPlace multi-object | TBD | TBD | TBD | TBD | **TBD%** |
+| NutAssemblySingle | TBD | TBD | TBD | TBD | **TBD%** |
+| NutAssembly multi-nut | TBD | TBD | TBD | TBD | **TBD%** |
+| Door | TBD | TBD | TBD | TBD | **TBD%** |
+| Wipe | TBD | TBD | TBD | TBD | **TBD%** |
+| **Overall (micro)** | **TBD** | **TBD** | **TBD** | **TBD** | **TBD%** |
+| **Overall (macro by task)** | — | — | — | — | **TBD%** |
 
-*Table 2. Percentage of automatically generated candidates accepted by real-robot verification. Counts and rates will be computed from raw execution logs.*
+*Table 2. Percentage of automatically generated candidates receiving MLLM PASS verdicts after real-robot execution. Counts and rates will be computed from raw execution and verifier logs.*
 
 To diagnose reconstruction uncertainty, Lift will additionally report candidate yield before and after scale anchoring, as well as the yield distribution over contact-height and grasp-axis perturbations. This experiment directly tests whether physical execution can select correct labels from a set of automatically generated alternatives.
 
 #### 5.5 Final Real-Robot Success of the Trained VLM
 
-Final evaluation uses unseen physical scenes, objects, layouts, and camera configurations according to the split in Table 1. The model receives only the real RGB image and instruction. Its predictions are expressed directly in the robot base frame and converted to the controller's coordinate conventions when required. The controller and evaluation protocol remain fixed across compared methods. If human success judgment is used, it follows a predefined task-specific rubric and is recorded rather than deciding success ad hoc.
+Final evaluation uses unseen physical scenes, objects, layouts, and camera configurations according to the split in Table 1. The model receives only the real RGB image and instruction. Its predictions are expressed directly in the robot base frame and converted to the controller's coordinate conventions when required. The controller and evaluation protocol remain fixed across compared methods. The same frozen MLLM verifier and task rubrics judge all methods. Successes count only PASS verdicts; UNCERTAIN trials remain in the denominator and are conservatively counted as not confirmed successful in the main success rate, with the UNCERTAIN rate reported separately.
 
 | Task | Trials | Successes | Success rate |
 |---|---:|---:|---:|
@@ -493,11 +507,11 @@ We compare the following data-production settings while keeping model architectu
 
 *Table 5. Downstream ablations. The comparison isolates the effect of data provenance and verification rather than changing the controller.*
 
-Further component ablations remove metric-scale anchoring, multi-view calibration, object-pose updates, contact-candidate sampling, and layout randomization. A scale-matched experiment uses the same number of published samples for every setting, while a compute-matched experiment uses the same generation and robot-time budget. Both are necessary because filtering changes dataset size as well as quality.
+Further component ablations remove metric-scale anchoring, multi-view calibration, object-pose updates, contact-candidate sampling, and layout randomization. Verifier ablations compare before/after images with execution video, single-view with multi-view evidence, and the inclusion of robot-state summaries. A scale-matched experiment uses the same number of published samples for every setting, while a compute-matched experiment uses the same generation and robot-time budget. Both are necessary because filtering changes dataset size as well as quality.
 
 #### 5.8 Production Efficiency and Human Effort
 
-| Stage or strategy | Scenes / samples | Wall-clock time | GPU/CPU hours | LLM tokens | Real-robot minutes | Human annotation minutes |
+| Stage or strategy | Scenes / samples | Wall-clock time | GPU/CPU hours | LLM/MLLM tokens | Real-robot minutes | Human annotation minutes |
 |---|---:|---:|---:|---:|---:|---:|
 | New scene, full generation and calibration | TBD | TBD | TBD | TBD | TBD | TBD |
 | New view, frozen scene asset | TBD | TBD | TBD | TBD | TBD | TBD |
@@ -506,9 +520,9 @@ Further component ablations remove metric-scale anchoring, multi-view calibratio
 | Real-robot candidate verification | TBD | TBD | TBD | TBD | TBD | TBD |
 | Human demonstration baseline | TBD | TBD | TBD | TBD | TBD | TBD |
 
-*Table 6. Production cost. The proposed system should report zero per-sample manual annotation time, while still reporting one-time engineering, calibration, and safety-supervision effort.*
+*Table 6. Production cost. The proposed system should report zero per-sample manual annotation and human success-review time, while still reporting MLLM verification cost, one-time engineering, calibration, and safety-supervision effort.*
 
-We additionally report accepted samples per hour, accepted samples per million LLM tokens, accepted samples per real-robot hour, and the fraction of generated code reused without modification. These measures test whether asset reuse addresses the cost of sending every image through a complete LLM scene-generation workflow.
+We additionally report accepted samples per hour, accepted samples per million LLM/MLLM tokens, accepted samples per real-robot hour, verifier latency, and the fraction of generated code reused without modification. Scene-generation and verification tokens are reported separately. These measures test whether asset reuse addresses the cost of sending every image through a complete LLM scene-generation workflow and whether MLLM verification remains affordable at scale.
 
 ### 6. Discussion
 
@@ -520,37 +534,37 @@ The real-observation branch is especially valuable: an automatically generated p
 
 #### 6.2 Execution as a Source of Supervision
 
-Execution converts a binary physical outcome into a data-quality signal. This differs from asking a human whether a label “looks correct.” A contact pair can appear plausible in an image yet fail because of a few millimeters of error, gripper interference, or an unreachable wrist configuration. Simulation and real execution expose these errors directly.
+Execution converts a physical outcome into a data-quality signal. A large MLLM judges the recorded evidence instead of asking a human whether a label “looks correct.” A contact pair can appear plausible in an image yet fail because of a few millimeters of error, gripper interference, or an unreachable wrist configuration. Simulation and real execution expose these errors directly.
 
 However, verification is selective rather than corrective. A failed candidate does not automatically yield a negative spatial supervision label, because failure may arise from control, perception, calibration, or hardware rather than from the proposed contact geometry. We therefore discard failures from the positive dataset and retain structured logs for diagnosis. Treating all failures as negative training examples would require a more careful causal attribution.
 
 #### 6.3 Where the Scaling Bottleneck Moves
 
-Removing manual labels does not remove all costs. The bottleneck moves toward reliable perception, reusable scene programs, calibration, automatic success detection, physical resets, and robot operating time. LLM token consumption can be reduced by reusing code and assets, but real verification remains expensive and introduces hardware wear. A practical system should therefore use simulation to reject weak candidates before physical execution and generate only physically realizable variations intended for publication. Every published positive sample still requires real verification; simulation prefiltering reduces robot time without bypassing this requirement.
+Removing manual labels does not remove all costs. The bottleneck moves toward reliable perception, reusable scene programs, calibration, MLLM inference and evidence quality, physical resets, and robot operating time. LLM token consumption can be reduced by reusing code and assets, but real verification remains expensive and introduces hardware wear. A practical system should therefore use simulation to reject weak candidates before physical execution and generate only physically realizable variations intended for publication. Every published positive sample still requires real verification and an MLLM PASS verdict; simulation prefiltering reduces robot time without bypassing this requirement.
 
 Candidate acceptance also changes the data distribution. Easy grasps are more likely to survive, which can produce a dataset enriched for reliable but insufficiently diverse behavior. Evaluation must include held-out difficult layouts, and training mixes should preserve verified hard cases when available. Pass rate alone is not a sufficient optimization target: maximizing it by generating only trivial candidates would harm downstream generality.
 
 #### 6.4 Failure Attribution and Reproducibility
 
-Every published sample should carry provenance: source image group, scene-program version, asset version, calibration residuals, scale anchor, candidate parameters, controller version, simulation result, and the required real-verification result and mode (automatic or human). Aggregate RMS should be accompanied by named residual groups so that missing observations cannot silently produce an apparently good fit. Dataset validation should check schema correctness, unique sample identifiers, image references, coordinate units, and consistency between success counts and published rows.
+Every published sample should carry provenance: source image group, scene-program version, asset version, calibration residuals, scale anchor, candidate parameters, controller version, simulation result, MLLM verdict, verifier model and prompt versions, and execution-evidence references. Aggregate RMS should be accompanied by named residual groups so that missing observations cannot silently produce an apparently good fit. Dataset validation should check schema correctness, unique sample identifiers, image references, coordinate units, and consistency between success counts and published rows.
 
 Real evaluation requires frozen test scenes and a frozen controller. Ground-truth simulator state may be used for oracle diagnostics or post-hoc error analysis, but not as hidden model input during normal evaluation.
 
 #### 6.5 Safety and the Limits of Automation
 
-Zero annotation does not imply unsupervised physical experimentation. Automatic execution requires workspace bounds, collision checks, velocity and force limits, emergency-stop hardware, and human safety oversight. Novel objects or uncertain scenes should first be tested at low speed or in a restricted setup. These measures are one-time operational requirements, but their human time must still be included in the cost report.
+Zero annotation does not imply unsupervised physical experimentation. Automatic execution requires workspace bounds, collision checks, velocity and force limits, emergency-stop hardware, and human safety oversight. The MLLM verifier cannot override these independent safety mechanisms. Novel objects or uncertain scenes should first be tested at low speed or in a restricted setup. These measures are one-time operational requirements, but their human time must still be included in the cost report.
 
 ### 7. Limitations
 
 The current approach has several limitations. First, procedural reconstruction is most natural for rigid objects with recognizable geometry. Deformable objects, transparent materials, severe occlusion, thin structures, and open-world shapes remain difficult. Second, metric scale requires reliable calibration information; a predicted object size is not equivalent to a measured dimension. Third, automatic perception may produce incorrect correspondences, and multi-view optimization can converge to a geometrically consistent but physically wrong solution when observations are insufficient.
 
-Fourth, the present prototype does not yet demonstrate general-purpose automatic landmark extraction or an end-to-end real-robot data factory. Its qualitative reconstructions establish feasibility of the intermediate representation, not final manipulation accuracy. Fifth, real verification is limited by automatic resets and success detection, particularly for multi-object tasks. Human binary verification can mitigate uncertain success detection, but it adds review time that must be reported rather than hidden. Sixth, selection by physical success introduces bias toward easier configurations. Finally, simulation success cannot guarantee real success, and real-verified labels cannot by themselves guarantee VLM generalization. These limitations motivate the explicit evaluation protocol rather than unsupported claims of unlimited free data.
+Fourth, the present prototype does not yet demonstrate general-purpose automatic landmark extraction or an end-to-end real-robot data factory. Its qualitative reconstructions establish feasibility of the intermediate representation, not final manipulation accuracy. Fifth, real verification is limited by automatic resets, observation quality, and MLLM reliability, particularly under occlusion and in multi-object tasks. False acceptance can contaminate positive data, false rejection reduces yield, and UNCERTAIN outcomes reduce automatic coverage; these errors require direct measurement rather than assuming that a large MLLM is an infallible oracle. Sixth, selection by physical success introduces bias toward easier configurations. Finally, simulation success cannot guarantee real success, and real-verified labels cannot by themselves guarantee VLM generalization. These limitations motivate the explicit evaluation protocol rather than unsupported claims of unlimited free data.
 
 ### 8. Conclusion
 
-We presented an agentic zero-human-annotation framework for automated production of spatially grounded training data for embodied VLMs. Its central innovation is an automated collection loop that connects unlabeled observations, reusable procedural simulations, spatial supervision generation, execution-based verification, and dataset assembly without manual geometric labels or trajectory demonstrations. LLM-generated geometric programs derive two-finger contact positions and structured plans from explicit rigid-body state, execute the candidates in physics simulation, and retain only verified trajectories. Real-robot verification is mandatory for every published positive sample and can use automatic predicates or lightweight human binary judgment, improving data-collection efficiency without claiming unsupervised physical experimentation. The reconstruction principle is task-centric: recover the geometry and coordinate alignment needed for action, rather than demanding complete photorealistic digital twins.
+We presented an agentic zero-human-annotation framework for automated production of spatially grounded training data for embodied VLMs. Its central innovation is an automated collection loop that connects unlabeled observations, reusable procedural simulations, spatial supervision generation, execution-based verification, and dataset assembly without manual geometric labels or trajectory demonstrations. LLM-generated geometric programs derive two-finger contact positions and structured plans from explicit rigid-body state, execute the candidates in physics simulation, and retain only verified trajectories. Real-robot verification is mandatory for every published positive sample: a large MLLM replaces per-sample human success judgment with PASS, FAIL, or UNCERTAIN verdicts over recorded execution evidence, and only PASS candidates are released. Independent safety mechanisms and human safety oversight remain necessary. The reconstruction principle is task-centric: recover the geometry and coordinate alignment needed for action, rather than demanding complete photorealistic digital twins.
 
-The prototype establishes procedural MuJoCo scene construction, multi-view asset reuse, metric-scale anchoring, and integration with automatic manipulation-data infrastructure. The proposed evaluation separates per-task real-validation yield from the final real-robot success of the trained VLM, and reserves all unmeasured results as TBD. If the full pipeline validates favorably, human effort can shift from repetitive per-image labeling to reusable task definitions, asset programs, verification predicates, and safety engineering.
+The prototype establishes procedural MuJoCo scene construction, multi-view asset reuse, metric-scale anchoring, and integration with automatic manipulation-data infrastructure. The proposed evaluation separates per-task real-validation yield, MLLM verifier reliability, and the final real-robot success of the trained VLM, and reserves all unmeasured results as TBD. If the full pipeline validates favorably, human effort can shift from repetitive per-image labeling and success review to reusable task definitions, asset programs, success rubrics, verifier configuration, and safety engineering.
 
 ### Reference
 
