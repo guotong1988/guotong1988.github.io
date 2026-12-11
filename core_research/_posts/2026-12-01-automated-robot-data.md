@@ -16,7 +16,7 @@ Embodied vision-language models (VLMs) require data that connect visual observat
 
 Our central observation is that reconstruction need not be photorealistic: it must preserve the geometry, poses, scale, and coordinate alignment required by the task. This task-centric relaxation enables object-by-object modeling, category-level code reuse, reusable scene assets, and inexpensive layout randomization. A proof-of-concept implementation based on MuJoCo reconstructs two tabletop settings, including a cluttered desktop and a multi-view scene containing an octopus-shaped massager and a green cube. The same repository also provides automatic demonstration collection and execution infrastructure for Lift, Stack, PickPlace, NutAssembly, Door, and Wipe. We define an evaluation protocol that separately measures reconstruction accuracy, the percentage of generated candidates receiving MLLM PASS verdicts after real-robot execution, MLLM verifier reliability, and the final real-robot success rate of the trained VLM. Quantitative real-robot results are reserved for ongoing experiments; all such entries in this manuscript are explicitly marked as **TBD** rather than estimated.
 
-**Keywords:** embodied vision-language models, agentic data generation, automatic data collection, zero human annotation, real-to-simulation, MuJoCo, robot learning, spatial supervision, geometric grasp synthesis, MLLM-based real-robot verification
+**Keywords:** embodied vision-language models, CodeLLM-based data generation, automatic data collection, zero human annotation, real-to-simulation, MuJoCo, robot learning, spatial supervision, geometric grasp synthesis, MLLM-based real-robot verification
 
 
 ### 1. Introduction
